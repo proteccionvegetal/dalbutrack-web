@@ -5,7 +5,7 @@
   const labels={
     'curasemillas/thiodicarb':'Curasemillas / Thiodicarb','curasemillas/clothianidin':'Curasemillas / Clothianidin',
     'curasemillas/tiametoxam':'Curasemillas / Tiametoxam','curasemillas/imidacloprid':'Curasemillas / Imidacloprid',
-    insecticidas:'Insecticidas',infectivas:'Infectivas'
+    infectivas:'Infectivas'
   };
   const config=window.DALBUTRACK_CONFIG||{};
   const enabled=/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(config.url||'')&&(/^sb_publishable_/.test(config.publishableKey||''));
@@ -16,57 +16,6 @@
   let demoRows=[],demoPoints=[];
   const notify=(table,rows)=>window.dispatchEvent(new CustomEvent('dalbu:'+table,{detail:rows}));
   let sketch=null, releasePlantBridge=null, liveTeam=null;
-  let mamDialog=null,mamCleanup=null;
-  function closeMam(){mamCleanup?.();mamCleanup=null;const d=mamDialog;mamDialog=null;if(d){if(d.open)d.close();d.remove()}}
-  function showMam(){
-    if(!session||!db||active!=='insecticidas'||preview)return;
-    showPanel(false);login.hidden=true;login.inert=true;
-      closeMam();const currentGeneration=generation;
-      const dialog=document.createElement('dialog');dialog.className='mam-dialog';dialog.setAttribute('aria-label','MambrinCidex · Ensayo de insecticidas');mamDialog=dialog;
-      const toolbar=document.createElement('div');toolbar.className='mam-toolbar';
-      const title=document.createElement('strong');title.textContent='Insecticidas · MambrinCidex';
-      const close=document.createElement('button');close.type='button';close.textContent='Volver a Insecticidas';
-      const leave=()=>{closeMam();void showScopes()};
-      close.addEventListener('click',leave);dialog.addEventListener('cancel',e=>{e.preventDefault();leave()});
-      const frame=document.createElement('iframe');frame.title='MambrinCidex';frame.allowFullscreen=true;
-      const valid=()=>!!session&&!preview&&active==='insecticidas'&&generation===currentGeneration&&mamDialog===dialog;
-      let grantBusy=false,renewal=0;
-      const issueOwnerSession=async()=>{
-        if(grantBusy||!valid()||String(linked?.name||'').trim().toLocaleLowerCase('es')!=='lemar')return;
-        grantBusy=true;
-        try{
-          const auth=await db.auth.getSession();const jwt=auth.data?.session?.access_token;
-          if(!valid()||auth.error||!jwt)return;
-          const response=await fetch('https://jsbhrkfzccbzmapkqjcv.supabase.co/rest/v1/rpc/mam_experiment',{
-            method:'POST',headers:{apikey:'sb_publishable_V_mqLxPTTcSkXspLXiktWA_fe1uQ9Yh','Content-Type':'application/json'},
-            body:JSON.stringify({op:'admin',ticket:jwt}),cache:'no-store',signal:AbortSignal.timeout(8500)
-          });
-          if(!response.ok||!valid())return;
-          const grant=await response.json();
-          if(!valid()||grant.admin!==true||!/^[a-f0-9]{64}$/.test(grant.ticket))return;
-          frame.contentWindow?.postMessage({type:'mambrinsida:owner-session',ticket:grant.ticket},location.origin);
-          clearTimeout(renewal);renewal=setTimeout(issueOwnerSession,600000);
-        }catch{}finally{grantBusy=false;}
-      };
-      const receive=async e=>{
-        if(e.origin!==location.origin||e.source!==frame.contentWindow||!valid())return;
-        if(e.data?.type==='mambrinsida:owner-session-request'){void issueOwnerSession();return;}
-        if(e.data?.type!=='mambrinsida:profiles-request')return;
-        const names=new Set();
-        const append=res=>{if(res.error||!Array.isArray(res.data))return;for(const row of res.data){if(typeof row.display_name!=='string')continue;const n=row.display_name.replace(/\s*·\s*por activar\s*$/i,'').trim();if(n&&n.length<=100)names.add(n);}};
-        if(linked?.name)names.add(linked.name);
-        const access=await Promise.resolve(db.from('trial_access').select('scope')).catch(()=>null);
-        if(!session||preview||active!=='insecticidas'||generation!==currentGeneration||mamDialog!==dialog)return;
-        const scopes=[...new Set(['insecticidas',...(access?.data||[]).map(row=>row.scope).filter(hasScope)])];
-        const rosters=await Promise.allSettled([...scopes.map(selected_scope=>db.rpc('dalbu_team_for_scope',{selected_scope})),db.rpc('dalbu_owner_pending_roster')]);
-        for(const result of rosters)if(result.status==='fulfilled')append(result.value);
-        if(!session||preview||active!=='insecticidas'||generation!==currentGeneration||mamDialog!==dialog)return;
-        const ordered=[...names].sort((a,z)=>a.localeCompare(z,'es',{sensitivity:'base'}));
-        frame.contentWindow?.postMessage({type:'mambrinsida:profiles',names:ordered},location.origin);
-      };
-      window.addEventListener('message',receive);mamCleanup=()=>{window.removeEventListener('message',receive);clearTimeout(renewal);};
-      frame.src='../mambrincidex/?dalbu=1&v=ensayos1';toolbar.append(title,close);dialog.append(toolbar,frame);document.body.append(dialog);dialog.showModal();close.focus();
-  }
   function mountLive(host,scope,ownExit=false){
     if(!session||!db||preview||!linked||!host)return;
     liveTeam=window.DalbuLive?.mount(host,{client:db,scope,scopeLabel:labels[scope],userId:session.user.id,name:linked.name,avatar:linked.avatar,signOut:ownExit?()=>void back():undefined});
@@ -95,7 +44,7 @@
   function stop(record=true){
     generation++;
     const leaving=liveTeam?.dispose({record});liveTeam=null;
-    closeSketch();closeMam();
+    closeSketch();
     window.dalbuTeamRoster?.clear();window.dalbuAdmin?.clear();active=null;
     clearTimeout(reloadTimer);
     if(watcher&&db)void db.removeChannel(watcher);
@@ -110,7 +59,6 @@
     stop();
     if(scope==='infectivas'){showSketch();return;}
     active=scope;
-    if(scope==='insecticidas'&&!preview){showMam();return;}
     showPanel(true);
     get('online-scope-label').textContent=preview?'Demo · '+labels[scope]:labels[scope];
     if(preview){notify('monitoreos',demoRows);notify('puntos',demoPoints);return}
